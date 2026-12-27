@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { loadConfirmedReportIds, saveConfirmedReportId } from '../lib/confirmedReports';
 import {
   drainOutbox,
   enqueueConfirmation,
@@ -80,6 +81,10 @@ export function useVoltDownData() {
   const [baseReports, setBaseReports] = useState<ReportRecord[]>([]);
   const [pendingReports, setPendingReports] = useState<PendingReport[]>([]);
   const [pendingConfirmations, setPendingConfirmations] = useState<PendingConfirmation[]>([]);
+  const [confirmedReportIds, setConfirmedReportIds] = useState<Set<string>>(() =>
+    loadConfirmedReportIds(),
+  );
+  const confirmedReportIdsRef = useRef<Set<string>>(confirmedReportIds);
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
@@ -208,6 +213,14 @@ export function useVoltDownData() {
 
   const confirmWorking = useCallback(
     async (reportId: string): Promise<void> => {
+      if (confirmedReportIdsRef.current.has(reportId) || loadConfirmedReportIds().has(reportId)) {
+        return;
+      }
+
+      const nextConfirmed = saveConfirmedReportId(reportId);
+      confirmedReportIdsRef.current = nextConfirmed;
+      setConfirmedReportIds(nextConfirmed);
+
       const confirmation: PendingConfirmation = {
         id: crypto.randomUUID(),
         reportId,
@@ -230,6 +243,7 @@ export function useVoltDownData() {
 
   return {
     reports,
+    confirmedReportIds,
     isOnline,
     isSyncing,
     isHydrated,

@@ -6,6 +6,7 @@ import type { ReportWithStatus } from '../lib/types';
 
 interface HomeScreenProps {
   reports: ReportWithStatus[];
+  confirmedReportIds: ReadonlySet<string>;
   isOnline: boolean;
   isSyncing: boolean;
   pendingCount: number;
@@ -16,6 +17,7 @@ interface HomeScreenProps {
 
 export function HomeScreen({
   reports,
+  confirmedReportIds,
   isOnline,
   isSyncing,
   pendingCount,
@@ -90,7 +92,12 @@ export function HomeScreen({
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
-              <ReportCard report={selectedReport} onConfirmWorking={onConfirmWorking} compact />
+              <ReportCard
+                report={selectedReport}
+                isConfirmed={confirmedReportIds.has(selectedReport.id)}
+                onConfirmWorking={onConfirmWorking}
+                compact
+              />
             </div>
           </div>
         )}
@@ -147,6 +154,7 @@ export function HomeScreen({
                 <ReportCard
                   key={report.id}
                   report={report}
+                  isConfirmed={confirmedReportIds.has(report.id)}
                   onConfirmWorking={onConfirmWorking}
                 />
               ))}

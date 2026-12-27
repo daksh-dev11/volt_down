@@ -6,8 +6,15 @@ import { useVoltDownData } from './hooks/useVoltDownData';
 import type { AppScreen, PendingReport, ReportWithStatus } from './lib/types';
 
 export function App() {
-  const { reports, isOnline, isSyncing, pendingCount, submitReport, confirmWorking } =
-    useVoltDownData();
+  const {
+    reports,
+    confirmedReportIds,
+    isOnline,
+    isSyncing,
+    pendingCount,
+    submitReport,
+    confirmWorking,
+  } = useVoltDownData();
   const [screen, setScreen] = useState<AppScreen>('home');
   const [activeReportId, setActiveReportId] = useState<string | null>(null);
   const [lastSubmittedReport, setLastSubmittedReport] = useState<ReportWithStatus | null>(null);
@@ -50,6 +57,7 @@ export function App() {
   return (
     <HomeScreen
       reports={reports}
+      confirmedReportIds={confirmedReportIds}
       isOnline={isOnline}
       isSyncing={isSyncing}
       pendingCount={pendingCount}

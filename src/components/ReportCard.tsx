@@ -7,10 +7,16 @@ import type { ReportWithStatus } from '../lib/types';
 interface ReportCardProps {
   report: ReportWithStatus;
   onConfirmWorking: (reportId: string) => void;
+  isConfirmed?: boolean;
   compact?: boolean;
 }
 
-export function ReportCard({ report, onConfirmWorking, compact = false }: ReportCardProps) {
+export function ReportCard({
+  report,
+  onConfirmWorking,
+  isConfirmed = false,
+  compact = false,
+}: ReportCardProps) {
   const localPhotoUrl = useBlobObjectUrl(report.localPhotoBlob);
   const photoSrc = localPhotoUrl ?? report.photoUrl;
   const cpoEntry = getCpoByName(report.cpo);
@@ -84,11 +90,20 @@ export function ReportCard({ report, onConfirmWorking, compact = false }: Report
       <div className="mt-3">
         <button
           type="button"
-          onClick={() => onConfirmWorking(report.id)}
-          className="inline-flex min-h-12 min-w-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 text-sm font-extrabold text-white transition-colors hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950"
+          disabled={isConfirmed}
+          onClick={() => {
+            if (!isConfirmed) {
+              onConfirmWorking(report.id);
+            }
+          }}
+          className={
+            isConfirmed
+              ? 'inline-flex min-h-12 min-w-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border-2 border-emerald-800 bg-emerald-100 px-4 text-sm font-extrabold text-emerald-950'
+              : 'inline-flex min-h-12 min-w-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 text-sm font-extrabold text-white transition-colors hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950'
+          }
         >
           <CheckCircle2 className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-          It&apos;s Working Now
+          {isConfirmed ? 'Confirmed Working' : "It's Working Now"}
         </button>
       </div>
     </article>

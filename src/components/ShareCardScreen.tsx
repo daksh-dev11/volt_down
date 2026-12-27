@@ -23,6 +23,38 @@ interface ShareCardScreenProps {
 }
 
 type CopyTarget = 'x' | 'whatsapp' | null;
+type ShareStatus = { message: string; tone: 'success' | 'error' } | null;
+
+function dataUrlToBlob(url: string): Blob {
+  const [header, base64] = url.split(',');
+  if (!header || !base64) {
+    throw new Error('Invalid PNG data URL');
+  }
+  const mimeMatch = header.match(/data:([^;]+);base64/);
+  const mime = mimeMatch?.[1] ?? 'image/png';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+}
 
 async function writeToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -58,7 +90,7 @@ export function ShareCardScreen({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const [dataUrl, setDataUrl] = useState<string | null>(null);
-  const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const [shareStatus, setShareStatus] = useState<ShareStatus>(null);
   const [copiedTarget, setCopiedTarget] = useState<CopyTarget>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
 
@@ -121,43 +153,66 @@ export function ShareCardScreen({
 
   const handleShareOrDownload = async () => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) {
+      setShareStatus({
+        message: 'Share failed — right-click the card image above to save',
+        tone: 'error',
+      });
+      return;
+    }
 
     setShareStatus(null);
-    const blob = await canvasToPngBlob(canvas);
-    const filename = buildShareCardFilename(report.stationName, report.createdAt);
-    const file = new File([blob], filename, { type: 'image/png' });
+    const filename = buildShareCardFilename(report.stationName, report.createdAt) || 'voltdown-charger-down.png';
+
+    let blob: Blob;
+    try {
+      blob = await canvasToPngBlob(canvas);
+    } catch {
+      try {
+        blob = dataUrlToBlob(dataUrl ?? canvas.toDataURL('image/png'));
+      } catch {
+        setShareStatus({
+          message: 'Share failed — right-click the card image above to save',
+          tone: 'error',
+        });
+        return;
+      }
+    }
 
     const nav = navigator as Navigator & {
       canShare?: (data: ShareData) => boolean;
     };
 
-    if (typeof nav.canShare === 'function' && nav.canShare({ files: [file] })) {
+    if (typeof nav.canShare === 'function' && typeof nav.share === 'function') {
       try {
-        await navigator.share({
-          files: [file],
-          title: 'VoltDown: Charger Down',
-          text: `CHARGER DOWN at ${report.stationName} (${report.cpo}). #VoltDown #EVIndia`,
-        });
-        setShareStatus('Shared successfully.');
-        return;
+        const file = new File([blob], filename, { type: 'image/png' });
+        if (nav.canShare({ files: [file] })) {
+          await nav.share({
+            files: [file],
+            title: 'VoltDown: Charger Down',
+            text: `CHARGER DOWN at ${report.stationName} (${report.cpo}). #VoltDown #EVIndia`,
+          });
+          setShareStatus({ message: 'Shared successfully.', tone: 'success' });
+          return;
+        }
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
           return;
         }
+        // Fall through to reliable PNG blob download fallback (e.g., Brave desktop)
       }
     }
 
     // Immediate PNG download fallback
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setShareStatus(`Downloaded ${filename}`);
+    try {
+      triggerBlobDownload(blob, filename);
+      setShareStatus({ message: 'PNG downloaded!', tone: 'success' });
+    } catch {
+      setShareStatus({
+        message: 'Share failed — right-click the card image above to save',
+        tone: 'error',
+      });
+    }
   };
 
   return (
@@ -296,7 +351,15 @@ export function ShareCardScreen({
           )}
 
           {shareStatus && (
-            <p className="text-center text-xs font-bold text-emerald-800">{shareStatus}</p>
+            <p
+              role={shareStatus.tone === 'error' ? 'alert' : 'status'}
+              aria-live="polite"
+              className={`text-center text-xs font-bold ${
+                shareStatus.tone === 'error' ? 'text-red-800' : 'text-emerald-800'
+              }`}
+            >
+              {shareStatus.message}
+            </p>
           )}
 
           <button

@@ -19,6 +19,7 @@ export const SUBMIT_COOLDOWN_MS = 30_000;
 export const STORAGE_KEYS = {
   LAST_SUBMIT_TS: 'voltdown:last_submit_ts',
   LAST_VEHICLE: 'voltdown:last_vehicle',
+  CONFIRMED_REPORTS: 'voltdown:confirmed_reports',
 } as const;
 
 export const IDB_KEYS = {
