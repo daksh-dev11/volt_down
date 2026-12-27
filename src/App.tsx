@@ -41,6 +41,7 @@ export function App() {
     return (
       <ShareCardScreen
         report={activeShareReport}
+        allReports={reports}
         onBackToHome={() => setScreen('home')}
       />
     );

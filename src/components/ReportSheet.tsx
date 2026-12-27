@@ -235,7 +235,7 @@ export function ReportSheet({ onBack, onSubmitReport }: ReportSheetProps) {
       </header>
 
       <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-lg flex-1 flex-col">
-        <div className="flex-1 space-y-5 px-4 py-4 pb-8">
+        <div className="flex-1 space-y-5 px-4 py-4 pb-28">
           {/* 1. Location & Station Name */}
           <section className="space-y-3 rounded-2xl border-2 border-neutral-900 bg-white p-3.5">
             <div className="flex items-start justify-between gap-2">

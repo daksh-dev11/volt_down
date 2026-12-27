@@ -5,6 +5,67 @@ import type { ReportWithStatus } from './types';
 export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1350;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * DAY_MS;
+
+export interface WitnessBadgeInfo {
+  readonly label: string;
+  readonly tone: 'first' | 'repeat';
+}
+
+export function getStationWitnessBadge(
+  report: Pick<ReportWithStatus, 'id' | 'stationName' | 'cpo' | 'createdAt'>,
+  allReports: readonly Pick<ReportWithStatus, 'id' | 'stationName' | 'cpo' | 'createdAt'>[] = [],
+): WitnessBadgeInfo {
+  const normalizedStation = report.stationName.trim().toLowerCase();
+  const rawReportTime = new Date(report.createdAt).getTime();
+  const reportTimeMs = Number.isFinite(rawReportTime) ? rawReportTime : Date.now();
+
+  const seenIds = new Set<string>([report.id]);
+  let weekCount = 1;
+  let prior24hCount = 0;
+
+  for (const candidate of allReports) {
+    if (seenIds.has(candidate.id)) continue;
+    if (
+      candidate.cpo !== report.cpo ||
+      candidate.stationName.trim().toLowerCase() !== normalizedStation
+    ) {
+      continue;
+    }
+
+    const candidateMs = new Date(candidate.createdAt).getTime();
+    if (!Number.isFinite(candidateMs)) continue;
+
+    seenIds.add(candidate.id);
+    if (candidateMs >= reportTimeMs - WEEK_MS && candidateMs <= reportTimeMs) {
+      weekCount += 1;
+    }
+    if (candidateMs >= reportTimeMs - DAY_MS && candidateMs <= reportTimeMs) {
+      prior24hCount += 1;
+    }
+  }
+
+  if (weekCount >= 2) {
+    return {
+      label: `FLAGGED ${weekCount}x THIS WEEK`,
+      tone: 'repeat',
+    };
+  }
+
+  if (prior24hCount === 0) {
+    return {
+      label: 'FIRST REPORT TODAY',
+      tone: 'first',
+    };
+  }
+
+  return {
+    label: `FLAGGED ${Math.max(2, prior24hCount + 1)}x THIS WEEK`,
+    tone: 'repeat',
+  };
+}
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -158,6 +219,7 @@ function drawImageCover(
 export async function renderShareCardToCanvas(
   canvas: HTMLCanvasElement,
   report: ReportWithStatus,
+  allReports: readonly ReportWithStatus[] = [],
 ): Promise<string> {
   canvas.width = SHARE_CARD_WIDTH;
   canvas.height = SHARE_CARD_HEIGHT;
@@ -244,6 +306,35 @@ export async function renderShareCardToCanvas(
 
   ctx.fillStyle = '#FFFFFF';
   ctx.fillText(truncatedCpo, pad + 22, 241);
+
+  // Unique-witness / repeat-offender pill badge (drawn strictly via fillText)
+  const witnessBadge = getStationWitnessBadge(report, allReports);
+  ctx.font = '900 22px system-ui, -apple-system, sans-serif';
+  const badgeMaxWidth = 560;
+  const badgeText = truncateToWidth(ctx, witnessBadge.label, badgeMaxWidth - 40);
+  const badgeW = ctx.measureText(badgeText).width + 40;
+  const badgeH = 44;
+  const badgeY = 282;
+
+  if (witnessBadge.tone === 'repeat') {
+    ctx.fillStyle = '#7F1D1D';
+    drawRoundedRect(ctx, pad, badgeY, badgeW, badgeH, 22);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#991B1B';
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+  } else {
+    ctx.fillStyle = '#FEF3C7';
+    drawRoundedRect(ctx, pad, badgeY, badgeW, badgeH, 22);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#B45309';
+    ctx.stroke();
+    ctx.fillStyle = '#78350F';
+  }
+  ctx.textBaseline = 'middle';
+  ctx.fillText(badgeText, pad + 20, badgeY + badgeH / 2 + 1);
 
   // Station name (up to 2 lines, generous clearance below stamp)
   ctx.fillStyle = '#0A0A0A';

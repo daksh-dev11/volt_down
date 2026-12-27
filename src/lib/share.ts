@@ -84,3 +84,21 @@ export function buildTweetIntentUrl(input: TweetCompositionInput): string {
   const text = buildTweetText(input);
   return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
 }
+
+const APP_URL = 'https://volt-down.vercel.app';
+
+export function buildXCalloutText(input: TweetCompositionInput): string {
+  const cpoEntry = getCpoByName(input.cpo);
+  const handlePrefix = cpoEntry?.xHandle ? `${cpoEntry.xHandle} ` : '';
+  const reasonsText = input.reasons.join(', ');
+  return `${handlePrefix}CHARGER DOWN at ${input.stationName.trim()} (${input.cpo}). Issue: ${reasonsText}. Vehicle: ${input.vehicleModel.trim()}. Green on app, dead on ground. Please reply with a public repair ETA (no DM) so the next EV on this stretch can plan. ${APP_URL}`;
+}
+
+export function buildWhatsAppAlertText(input: TweetCompositionInput): string {
+  const reasonsText = input.reasons.join(', ');
+  return [
+    `⚠️ CHARGER DOWN — ${input.stationName.trim()} • ${input.cpo} • ${reasonsText}`,
+    `Vehicle: ${input.vehicleModel.trim()} • Plan a backup before dropping under 15%.`,
+    `Confirm or report dead chargers (15s, no login): ${APP_URL}`,
+  ].join('\n');
+}

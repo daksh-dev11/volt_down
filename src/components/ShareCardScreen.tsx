@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, CloudOff, Share2, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, CloudOff, Copy, ExternalLink, Share2 } from 'lucide-react';
 import { getCpoByName, OFFLINE_SYNC_BADGE_TEXT, SYNCED_BADGE_TEXT } from '../lib/constants';
-import { buildShareCardFilename, buildTweetIntentUrl } from '../lib/share';
+import {
+  buildShareCardFilename,
+  buildTweetIntentUrl,
+  buildWhatsAppAlertText,
+  buildXCalloutText,
+} from '../lib/share';
 import {
   canvasToPngBlob,
   renderShareCardToCanvas,
@@ -13,30 +18,76 @@ import type { ReportWithStatus } from '../lib/types';
 
 interface ShareCardScreenProps {
   report: ReportWithStatus;
+  allReports?: readonly ReportWithStatus[];
   onBackToHome: () => void;
 }
 
-export function ShareCardScreen({ report, onBackToHome }: ShareCardScreenProps) {
+type CopyTarget = 'x' | 'whatsapp' | null;
+
+async function writeToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    textarea.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function ShareCardScreen({
+  report,
+  allReports = [],
+  onBackToHome,
+}: ShareCardScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const [copiedTarget, setCopiedTarget] = useState<CopyTarget>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
-  const cpoEntry = getCpoByName(report.cpo);
-  const tweetUrl = buildTweetIntentUrl({
+  const shareInput = {
     stationName: report.stationName,
     cpo: report.cpo,
     reasons: report.reasons,
     vehicleModel: report.vehicleModel,
     createdAt: report.createdAt,
-  });
+  };
+
+  const cpoEntry = getCpoByName(report.cpo);
+  const tweetUrl = buildTweetIntentUrl(shareInput);
   const istTimestamp = formatIstTimestamp(report.createdAt);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    void renderShareCardToCanvas(canvas, report).then((url) => {
+    void renderShareCardToCanvas(canvas, report, allReports).then((url) => {
       if (active) {
         setDataUrl(url);
       }
@@ -45,7 +96,28 @@ export function ShareCardScreen({ report, onBackToHome }: ShareCardScreenProps) 
     return () => {
       active = false;
     };
-  }, [report]);
+  }, [report, allReports]);
+
+  const handleCopy = async (target: 'x' | 'whatsapp') => {
+    const text =
+      target === 'x' ? buildXCalloutText(shareInput) : buildWhatsAppAlertText(shareInput);
+    setCopyError(null);
+    const ok = await writeToClipboard(text);
+    if (!ok) {
+      setCopiedTarget(null);
+      setCopyError('Could not copy automatically. Please copy from X or share card.');
+      return;
+    }
+
+    setCopiedTarget(target);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedTarget(null);
+      copyTimerRef.current = null;
+    }, 2000);
+  };
 
   const handleShareOrDownload = async () => {
     const canvas = canvasRef.current;
@@ -179,6 +251,49 @@ export function ShareCardScreen({ report, onBackToHome }: ShareCardScreenProps) 
             <Share2 className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
             Share / Download Card
           </button>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => void handleCopy('x')}
+              className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl border-2 border-neutral-900 bg-slate-100 px-2.5 text-xs font-extrabold text-neutral-950 transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950"
+            >
+              {copiedTarget === 'x' ? (
+                <>
+                  <Check className="h-4 w-4 shrink-0 text-emerald-800" aria-hidden="true" />
+                  <span className="text-emerald-900">Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Copy X Callout</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopy('whatsapp')}
+              className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl border-2 border-neutral-900 bg-slate-100 px-2.5 text-xs font-extrabold text-neutral-950 transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950"
+            >
+              {copiedTarget === 'whatsapp' ? (
+                <>
+                  <Check className="h-4 w-4 shrink-0 text-emerald-800" aria-hidden="true" />
+                  <span className="text-emerald-900">Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Copy WhatsApp Alert</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {copyError && (
+            <p role="alert" className="text-center text-xs font-bold text-red-800">
+              {copyError}
+            </p>
+          )}
 
           {shareStatus && (
             <p className="text-center text-xs font-bold text-emerald-800">{shareStatus}</p>
