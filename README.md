@@ -19,20 +19,26 @@ Offline-first PWA for India's EV drivers to report broken chargers, confirm rest
 - **Backend:** `Supabase` (Postgres + Storage bucket `charger-photos`)
 - **Testing:** `Vitest`, `Playwright`
 
-## Local Setup
+## Quickstart (under 2 mins)
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Configure environment variables (Windows PowerShell: Copy-Item .env.example .env)
-cp .env.example .env
-
-# 3. Start the dev server
+cp .env.example .env   # PowerShell: Copy-Item .env.example .env
 npm run dev
 ```
 
-Fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env` using your Supabase project values (schema and RLS policies live in [`supabase/migrations/001_initial_schema.sql`](./supabase/migrations/001_initial_schema.sql)). Without Supabase credentials, the app still runs in local/offline mode.
+Fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env` using your Supabase project values (schema and RLS policies live in [`supabase/migrations/001_initial_schema.sql`](./supabase/migrations/001_initial_schema.sql)). Without Supabase credentials, the app still runs cleanly in local/offline mode via IndexedDB.
+
+## Architecture
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for hosting topology, offline sync flow, security boundaries, and known limitations.
+
+## Open Roadmap & Contribution Areas
+
+1. **`source` badge + Reddit cron ingester:** Tag reports by origin (direct driver submission vs. curated community feeds) and add a scheduled ingester for EV outage posts.
+2. **GPS fallback quick-picker:** Add a fast city/hub selector or draggable pin fallback when browser geolocation is denied or times out.
+3. **Query pagination:** Replace the current 150-report fetch cap with cursor/keyset pagination for the live feed and map history.
+4. **Indian EV models & CPO handles:** Keep the EV catalog and CPO X-handle registry current (coordinated with the matching Postgres `CHECK` constraints).
 
 ## Privacy & Security
 
